@@ -78,6 +78,212 @@ code {
   gap: 0.75rem;
 }
 
+.app-shell[hidden],
+.auth-screen[hidden] {
+  display: none;
+}
+
+/* ============================================================================
+   Minimal Light-Mode Authentication Screen
+   ============================================================================ */
+.auth-screen {
+  min-block-size: 100dvh;
+  padding-block-start: max(2rem, env(safe-area-inset-top, 0px));
+  padding-block-end: max(2rem, env(safe-area-inset-bottom, 0px));
+  padding-inline: max(1rem, env(safe-area-inset-left, 0px)) max(1rem, env(safe-area-inset-right, 0px));
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+@media (min-height: 620px) {
+  .auth-screen {
+    align-items: safe center;
+  }
+}
+
+.auth-card {
+  inline-size: 100%;
+  max-inline-size: 390px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-soft);
+  padding: 1.6rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.auth-header {
+  display: flex;
+  align-items: safe center;
+  gap: 0.75rem;
+}
+
+.auth-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+
+.auth-subtitle {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: safe center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.field-label {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.toggle-pw-btn {
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--accent-sky);
+  cursor: pointer;
+  padding-block: 0.15rem;
+}
+
+.toggle-pw-btn:hover {
+  text-decoration: underline;
+}
+
+.field-input {
+  inline-size: 100%;
+  min-block-size: max(42px, var(--target-size));
+  padding-block: 0.55rem;
+  padding-inline: 0.85rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.92rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.field-input:focus {
+  outline: none;
+  border-color: var(--accent-sky);
+  background-color: var(--bg-surface);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent-sky), transparent 82%);
+}
+
+.auth-error {
+  font-size: 0.8rem;
+  color: var(--accent-danger);
+  background-color: var(--accent-danger-soft);
+  border: 1px solid color-mix(in oklab, var(--accent-danger), transparent 65%);
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.75rem;
+}
+
+.auth-submit-btn {
+  inline-size: 100%;
+  min-block-size: max(44px, var(--target-size));
+  padding-block: 0.65rem;
+  padding-inline: 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--text-primary);
+  background-color: var(--text-primary);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.auth-submit-btn:hover {
+  opacity: 0.9;
+}
+
+.auth-submit-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+/* Header Action Cluster (Connection + Sign out) */
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: safe center;
+  gap: 0.5rem;
+}
+
+.signout-btn {
+  display: inline-flex;
+  align-items: safe center;
+  gap: 0.4rem;
+  min-block-size: 32px;
+  padding-block: 0.3rem;
+  padding-inline: 0.75rem;
+  border-radius: 999px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.signout-btn:hover {
+  border-color: color-mix(in oklab, var(--accent-danger), transparent 55%);
+  color: var(--accent-danger);
+  background-color: var(--accent-danger-soft);
+}
+
+.user-email-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  border-inline-end: 1px solid var(--border-hairline);
+  padding-inline-end: 0.45rem;
+}
+
+@media (max-width: 639px) {
+  .header-actions {
+    inline-size: 100%;
+    justify-content: space-between;
+  }
+
+  .header-actions .connection-pill {
+    flex: 1 1 auto;
+    inline-size: auto;
+  }
+
+  .user-email-label {
+    display: none;
+  }
+}
+
 /* Header */
 .top-bar {
   flex-shrink: 0;

@@ -1,23 +1,30 @@
-// Smart Solar Dryer Minimal Dashboard — Connected to Firebase Realtime Database
+// Smart Solar Dryer Minimal Dashboard — Firebase Realtime Database + Email/Password Auth
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
 import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
 
-// 1. Firebase Configuration
+// 1. Firebase Configuration (solar-power-a6c0e)
 const firebaseConfig = {
-  apiKey: "AIzaSyAsTEIrYZ9J84YshhJbSmZOGxKRQ7p0Mqw",
-  authDomain: "dht-test-19700.firebaseapp.com",
-  databaseURL: "https://dht-test-19700-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "dht-test-19700",
-  storageBucket: "dht-test-19700.firebasestorage.app",
-  messagingSenderId: "362331287729",
-  appId: "1:362331287729:web:6d2e78a2ed5f8397f57290"
+  apiKey: "AIzaSyDSCVZeRiHx5DgpWyCthsc8i5l8zf8xD1U",
+  authDomain: "solar-power-a6c0e.firebaseapp.com",
+  databaseURL: "https://solar-power-a6c0e-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "solar-power-a6c0e",
+  storageBucket: "solar-power-a6c0e.firebasestorage.app",
+  messagingSenderId: "2783707149",
+  appId: "1:2783707149:web:f963400cfd27cadabbd544"
 };
 
 const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
 const db = getDatabase(app);
 
 // Load persisted history from localStorage (max 60 readings)
-const HISTORY_STORAGE_KEY = 'smart_dryer_sensor_history_v1';
+const HISTORY_STORAGE_KEY = 'smart_dryer_sensor_history_solar_v1';
 const MAX_HISTORY_POINTS = 60;
 
 function loadStoredHistory() {
@@ -41,6 +48,7 @@ function saveStoredHistory(items) {
 
 // Application State
 const state = {
+  currentUser: null,
   hasFirebaseData: false,
   currentTemp: null,
   currentHum: null,
@@ -67,7 +75,19 @@ for (const entry of state.history) {
   }
 }
 
-// DOM Elements
+// Auth DOM Elements
+const authViewEl = document.getElementById('authView');
+const appShellEl = document.getElementById('appShell');
+const loginFormEl = document.getElementById('loginForm');
+const emailInputEl = document.getElementById('email');
+const passwordInputEl = document.getElementById('current-password');
+const togglePasswordBtnEl = document.getElementById('togglePasswordBtn');
+const authErrorMsgEl = document.getElementById('authErrorMsg');
+const loginSubmitBtnEl = document.getElementById('loginSubmitBtn');
+const signOutBtnEl = document.getElementById('signOutBtn');
+const userEmailLabelEl = document.getElementById('userEmailLabel');
+
+// Dashboard DOM Elements
 const connectionPillEl = document.getElementById('connectionPill');
 const connectionTextEl = document.getElementById('connectionText');
 const cabinetSummaryBadgeEl = document.getElementById('cabinetSummaryBadge');
@@ -238,7 +258,6 @@ function renderHistoryChart() {
   statMaxEl.textContent = `${maxVal.toFixed(1)} ${unit}`;
   statAvgEl.textContent = `${avgVal.toFixed(1)} ${unit}`;
 
-  // SVG Chart Geometry (viewBox 640x240)
   const W = 640;
   const H = 240;
   const padL = 48;
@@ -259,7 +278,6 @@ function renderHistoryChart() {
     return { x, y, val: pt.val, label: pt.label };
   });
 
-  // Build Horizontal Grid & Y-Axis Labels (4 steps)
   let gridHtml = '';
   for (let s = 0; s <= 4; s++) {
     const gy = padT + (s / 4) * plotH;
@@ -270,7 +288,6 @@ function renderHistoryChart() {
     `;
   }
 
-  // Build X-Axis Labels (start, middle, end)
   const xLabelIndices =
     coords.length === 1
       ? [0]
@@ -284,7 +301,6 @@ function renderHistoryChart() {
     xAxisHtml += `<text x="${c.x.toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#848e9c" font-family="JetBrains Mono, monospace" font-size="10.5">${c.label}</text>`;
   });
 
-  // Line & Area Paths
   let pathHtml = '';
   if (coords.length > 1) {
     const lineD = coords
@@ -297,13 +313,11 @@ function renderHistoryChart() {
       <path d="${lineD}" fill="none" stroke="${accentColor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
     `;
   } else {
-    // Single data point reference line
     pathHtml = `
       <line x1="${padL}" y1="${coords[0].y.toFixed(1)}" x2="${W - padR}" y2="${coords[0].y.toFixed(1)}" stroke="${accentColor}" stroke-opacity="0.35" stroke-dasharray="5 5" stroke-width="1.5"/>
     `;
   }
 
-  // Interactive Data Dots
   const dotsHtml = coords
     .map(
       (c, i) => `
@@ -323,7 +337,6 @@ function renderHistoryChart() {
 
   historyChartSvgEl.innerHTML = `${gridHtml}${xAxisHtml}${pathHtml}${dotsHtml}`;
 
-  // Attach hover tooltip listeners on dots
   historyChartSvgEl.querySelectorAll('.chart-dot').forEach((dot) => {
     dot.addEventListener('pointerenter', () => {
       const idx = Number(dot.dataset.index);
@@ -391,105 +404,163 @@ clearHistoryBtnEl.addEventListener('click', () => {
 });
 
 // ============================================================================
-// 3. Firebase Realtime Database Listeners (/Sensor, /relays, /system/lastError)
+// 3. Firebase Realtime Database Subscriptions (Started ONLY after Auth sign-in)
 // ============================================================================
-const sensorRef = ref(db, '/Sensor');
-
-onValue(
-  sensorRef,
-  (snapshot) => {
-    const data = snapshot.val();
-    const now = new Date();
-    const nowStr = now.toLocaleTimeString('th-TH', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    });
-
-    if (!data) {
-      connectionPillEl.dataset.state = 'connecting';
-      connectionTextEl.textContent = 'เชื่อมต่อแล้ว • รอข้อมูลที่ /Sensor';
-      return;
-    }
-
-    const rawTemp = data.Temperature ?? data.temperature;
-    const rawHum = data.Humidity ?? data.humidity;
-
-    let updatedTemp = null;
-    let updatedHum = null;
-
-    if (rawTemp !== undefined && rawTemp !== null && !Number.isNaN(Number(rawTemp))) {
-      updatedTemp = Number(rawTemp);
-      state.currentTemp = updatedTemp;
-      state.minTemp = state.minTemp === null ? updatedTemp : Math.min(state.minTemp, updatedTemp);
-      state.maxTemp = state.maxTemp === null ? updatedTemp : Math.max(state.maxTemp, updatedTemp);
-      state.hasFirebaseData = true;
-    }
-
-    if (rawHum !== undefined && rawHum !== null && !Number.isNaN(Number(rawHum))) {
-      updatedHum = Number(rawHum);
-      state.currentHum = updatedHum;
-      state.minHum = state.minHum === null ? updatedHum : Math.min(state.minHum, updatedHum);
-      state.maxHum = state.maxHum === null ? updatedHum : Math.max(state.maxHum, updatedHum);
-      state.hasFirebaseData = true;
-    }
-
-    if (updatedTemp !== null || updatedHum !== null) {
-      const lastEntry = state.history[state.history.length - 1];
-      const shouldAppend =
-        !lastEntry ||
-        now.getTime() - lastEntry.time >= 2000 ||
-        lastEntry.temp !== updatedTemp ||
-        lastEntry.hum !== updatedHum;
-
-      if (shouldAppend) {
-        state.history.push({
-          time: now.getTime(),
-          label: nowStr,
-          temp: updatedTemp ?? state.currentTemp,
-          hum: updatedHum ?? state.currentHum
-        });
-        if (state.history.length > MAX_HISTORY_POINTS) {
-          state.history.shift();
-        }
-        saveStoredHistory(state.history);
-      }
-    }
-
-    connectionPillEl.dataset.state = 'connected';
-    connectionTextEl.textContent = `Firebase ออนไลน์ • อัปเดต ${nowStr}`;
-
-    updateUI();
-    if (historyDialogEl.open) {
-      renderHistoryChart();
-    }
-  },
-  (error) => {
-    console.error('Firebase Sensor Read Error:', error);
-    connectionPillEl.dataset.state = 'error';
-    connectionTextEl.textContent = `เชื่อมต่อ Firebase ไม่สำเร็จ (${error.code || 'Error'})`;
-  }
-);
-
-// Relay Channels: /relays/ch1 (3 Lamps) & /relays/ch2 (2 Fans)
 const relayCh1Ref = ref(db, 'relays/ch1');
 const relayCh2Ref = ref(db, 'relays/ch2');
+let activeUnsubscribers = [];
 
-onValue(relayCh1Ref, (snapshot) => {
-  if (snapshot.exists()) {
-    state.lampsOn = parseRelayBool(snapshot.val());
-    updateUI();
+function detachDatabaseListeners() {
+  for (const unsub of activeUnsubscribers) {
+    try {
+      unsub();
+    } catch {
+      // Ignore unsubscribe errors
+    }
   }
-});
+  activeUnsubscribers = [];
+}
 
-onValue(relayCh2Ref, (snapshot) => {
-  if (snapshot.exists()) {
-    state.fansOn = parseRelayBool(snapshot.val());
-    updateUI();
-  }
-});
+function attachDatabaseListeners() {
+  detachDatabaseListeners();
+
+  // Sensor Paths: /Sensor/Temperature & /Sensor/Humidity
+  const sensorRef = ref(db, '/Sensor');
+  activeUnsubscribers.push(
+    onValue(
+      sensorRef,
+      (snapshot) => {
+        const data = snapshot.val();
+        const now = new Date();
+        const nowStr = now.toLocaleTimeString('th-TH', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+
+        if (!data) {
+          connectionPillEl.dataset.state = 'connecting';
+          connectionTextEl.textContent = 'เชื่อมต่อแล้ว • รอข้อมูลที่ /Sensor';
+          return;
+        }
+
+        const rawTemp = data.Temperature ?? data.temperature;
+        const rawHum = data.Humidity ?? data.humidity;
+
+        let updatedTemp = null;
+        let updatedHum = null;
+
+        if (rawTemp !== undefined && rawTemp !== null && !Number.isNaN(Number(rawTemp))) {
+          updatedTemp = Number(rawTemp);
+          state.currentTemp = updatedTemp;
+          state.minTemp = state.minTemp === null ? updatedTemp : Math.min(state.minTemp, updatedTemp);
+          state.maxTemp = state.maxTemp === null ? updatedTemp : Math.max(state.maxTemp, updatedTemp);
+          state.hasFirebaseData = true;
+        }
+
+        if (rawHum !== undefined && rawHum !== null && !Number.isNaN(Number(rawHum))) {
+          updatedHum = Number(rawHum);
+          state.currentHum = updatedHum;
+          state.minHum = state.minHum === null ? updatedHum : Math.min(state.minHum, updatedHum);
+          state.maxHum = state.maxHum === null ? updatedHum : Math.max(state.maxHum, updatedHum);
+          state.hasFirebaseData = true;
+        }
+
+        if (updatedTemp !== null || updatedHum !== null) {
+          const lastEntry = state.history[state.history.length - 1];
+          const shouldAppend =
+            !lastEntry ||
+            now.getTime() - lastEntry.time >= 2000 ||
+            lastEntry.temp !== updatedTemp ||
+            lastEntry.hum !== updatedHum;
+
+          if (shouldAppend) {
+            state.history.push({
+              time: now.getTime(),
+              label: nowStr,
+              temp: updatedTemp ?? state.currentTemp,
+              hum: updatedHum ?? state.currentHum
+            });
+            if (state.history.length > MAX_HISTORY_POINTS) {
+              state.history.shift();
+            }
+            saveStoredHistory(state.history);
+          }
+        }
+
+        connectionPillEl.dataset.state = 'connected';
+        connectionTextEl.textContent = `Firebase ออนไลน์ • อัปเดต ${nowStr}`;
+
+        updateUI();
+        if (historyDialogEl.open) {
+          renderHistoryChart();
+        }
+      },
+      (error) => {
+        console.error('Firebase Sensor Read Error:', error);
+        connectionPillEl.dataset.state = 'error';
+        connectionTextEl.textContent = `เชื่อมต่อ Firebase ไม่สำเร็จ (${error.code || 'Error'})`;
+      }
+    )
+  );
+
+  // Relay Channels: /relays/ch1 (3 Lamps) & /relays/ch2 (2 Fans)
+  activeUnsubscribers.push(
+    onValue(relayCh1Ref, (snapshot) => {
+      if (snapshot.exists()) {
+        state.lampsOn = parseRelayBool(snapshot.val());
+        updateUI();
+      }
+    })
+  );
+
+  activeUnsubscribers.push(
+    onValue(relayCh2Ref, (snapshot) => {
+      if (snapshot.exists()) {
+        state.fansOn = parseRelayBool(snapshot.val());
+        updateUI();
+      }
+    })
+  );
+
+  // Monitor Firebase WebSocket connection state (.info/connected)
+  const connectedRef = ref(db, '.info/connected');
+  activeUnsubscribers.push(
+    onValue(connectedRef, (snap) => {
+      if (snap.val() === false && state.hasFirebaseData) {
+        connectionPillEl.dataset.state = 'connecting';
+        connectionTextEl.textContent = 'สัญญาณขาดหาย • กำลังเชื่อมต่อใหม่...';
+      }
+    })
+  );
+
+  // Listen to ESP32 Status & Error Monitor: /system/lastError
+  const lastErrorRef = ref(db, '/system/lastError');
+  activeUnsubscribers.push(
+    onValue(
+      lastErrorRef,
+      (snapshot) => {
+        const rawVal = snapshot.val();
+        const text = rawVal ? String(rawVal).trim() : 'ปกติ (ไม่มีข้อความ Error)';
+        errorBoxEl.textContent = text;
+
+        const isClean =
+          !rawVal ||
+          text === 'ปกติ (ไม่มีข้อความ Error)' ||
+          /^(ok|none|normal|no error|0|-)$/i.test(text);
+
+        errorMonitorCardEl.dataset.status = isClean ? 'ok' : 'error';
+      },
+      (error) => {
+        errorBoxEl.textContent = `อ่านค่า /system/lastError ไม่สำเร็จ (${error.code || 'Error'})`;
+        errorMonitorCardEl.dataset.status = 'error';
+      }
+    )
+  );
+}
 
 async function toggleLamps() {
+  if (!state.currentUser) return;
   const nextState = !state.lampsOn;
   state.lampsOn = nextState;
   updateUI();
@@ -501,6 +572,7 @@ async function toggleLamps() {
 }
 
 async function toggleFans() {
+  if (!state.currentUser) return;
   const nextState = !state.fansOn;
   state.fansOn = nextState;
   updateUI();
@@ -532,36 +604,88 @@ svgFansGroupEl.addEventListener('keydown', (e) => {
   }
 });
 
-// Monitor Firebase WebSocket connection state (.info/connected)
-const connectedRef = ref(db, '.info/connected');
-onValue(connectedRef, (snap) => {
-  if (snap.val() === false && state.hasFirebaseData) {
-    connectionPillEl.dataset.state = 'connecting';
-    connectionTextEl.textContent = 'สัญญาณขาดหาย • กำลังเชื่อมต่อใหม่...';
+// ============================================================================
+// 4. Firebase Authentication Flow (Email & Password)
+// ============================================================================
+function getAuthErrorMessage(code) {
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'อีเมลหรือรหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง';
+    case 'auth/invalid-email':
+      return 'รูปแบบอีเมลไม่ถูกต้อง';
+    case 'auth/too-many-requests':
+      return 'ลองเข้าสู่ระบบผิดหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่';
+    case 'auth/network-request-failed':
+      return 'ไม่สามารถเชื่อมต่อเครือข่ายได้ กรุณาตรวจสอบอินเทอร์เน็ต';
+    case 'auth/operation-not-allowed':
+      return 'ยังไม่ได้เปิดใช้งาน Email/Password ใน Firebase Authentication';
+    default:
+      return `เข้าสู่ระบบไม่สำเร็จ (${code || 'unknown'})`;
+  }
+}
+
+togglePasswordBtnEl.addEventListener('click', () => {
+  const isShowing = passwordInputEl.type === 'text';
+  passwordInputEl.type = isShowing ? 'password' : 'text';
+  togglePasswordBtnEl.setAttribute('aria-pressed', String(!isShowing));
+  togglePasswordBtnEl.textContent = isShowing ? 'แสดงรหัสผ่าน' : 'ซ่อนรหัสผ่าน';
+});
+
+loginFormEl.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  authErrorMsgEl.hidden = true;
+  authErrorMsgEl.textContent = '';
+
+  const email = emailInputEl.value.trim();
+  const password = passwordInputEl.value;
+  if (!email || !password) return;
+
+  loginSubmitBtnEl.disabled = true;
+  loginSubmitBtnEl.textContent = 'กำลังเข้าสู่ระบบ...';
+
+  try {
+    await signInWithEmailAndPassword(auth, email, password);
+    passwordInputEl.value = '';
+  } catch (err) {
+    console.error('Firebase Auth Sign-In Error:', err);
+    authErrorMsgEl.textContent = getAuthErrorMessage(err.code);
+    authErrorMsgEl.hidden = false;
+  } finally {
+    loginSubmitBtnEl.disabled = false;
+    loginSubmitBtnEl.textContent = 'เข้าสู่ระบบ';
   }
 });
 
-// Listen to ESP32 Status & Error Monitor: /system/lastError
-const lastErrorRef = ref(db, '/system/lastError');
-
-onValue(
-  lastErrorRef,
-  (snapshot) => {
-    const rawVal = snapshot.val();
-    const text = rawVal ? String(rawVal).trim() : 'ปกติ (ไม่มีข้อความ Error)';
-    errorBoxEl.textContent = text;
-
-    const isClean =
-      !rawVal ||
-      text === 'ปกติ (ไม่มีข้อความ Error)' ||
-      /^(ok|none|normal|no error|0|-)$/i.test(text);
-
-    errorMonitorCardEl.dataset.status = isClean ? 'ok' : 'error';
-  },
-  (error) => {
-    errorBoxEl.textContent = `อ่านค่า /system/lastError ไม่สำเร็จ (${error.code || 'Error'})`;
-    errorMonitorCardEl.dataset.status = 'error';
+signOutBtnEl.addEventListener('click', async () => {
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.error('Firebase Auth Sign-Out Error:', err);
   }
-);
+});
+
+onAuthStateChanged(auth, (user) => {
+  state.currentUser = user;
+
+  if (user) {
+    authViewEl.hidden = true;
+    appShellEl.hidden = false;
+    userEmailLabelEl.textContent = user.email || '';
+    connectionPillEl.dataset.state = 'connecting';
+    connectionTextEl.textContent = 'กำลังเชื่อมต่อ Firebase...';
+    attachDatabaseListeners();
+    updateUI();
+  } else {
+    detachDatabaseListeners();
+    if (historyDialogEl.open) {
+      historyDialogEl.close();
+    }
+    appShellEl.hidden = true;
+    authViewEl.hidden = false;
+    userEmailLabelEl.textContent = '';
+  }
+});
 
 updateUI();

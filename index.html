@@ -10,7 +10,68 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Minimal Light-Mode Sign-In View (shown until Firebase Auth succeeds) -->
+  <section id="authView" class="auth-screen" aria-labelledby="authTitle">
+    <div class="auth-card">
+      <header class="auth-header">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="12" rx="2"/>
+            <path d="M6 17v4M18 17v4M3 9h18"/>
+            <circle cx="17" cy="7" r="0.8" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <h1 id="authTitle" class="auth-title">SOLAR DRYER</h1>
+          <p class="auth-subtitle">เข้าสู่ระบบเพื่อตรวจสอบและควบคุมตู้อบแห้ง</p>
+        </div>
+      </header>
+
+      <form id="loginForm" class="auth-form">
+        <div class="field-group">
+          <label for="email" class="field-label">อีเมล (Email)</label>
+          <input
+            type="email"
+            id="email"
+            name="email"
+            class="field-input"
+            autocomplete="username"
+            spellcheck="false"
+            enterkeyhint="next"
+            placeholder="name@example.com"
+            required
+          >
+        </div>
+
+        <div class="field-group">
+          <div class="field-label-row">
+            <label for="current-password" class="field-label">รหัสผ่าน (Password)</label>
+            <button type="button" id="togglePasswordBtn" class="toggle-pw-btn" aria-pressed="false">
+              แสดงรหัสผ่าน
+            </button>
+          </div>
+          <input
+            type="password"
+            id="current-password"
+            name="password"
+            class="field-input"
+            autocomplete="current-password"
+            enterkeyhint="done"
+            placeholder="••••••••"
+            required
+          >
+        </div>
+
+        <p id="authErrorMsg" class="auth-error" role="alert" aria-live="polite" hidden></p>
+
+        <button type="submit" id="loginSubmitBtn" class="auth-submit-btn">
+          เข้าสู่ระบบ
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <div id="appShell" class="app-shell" hidden>
     <!-- Minimal Light Header -->
     <header class="top-bar">
       <div class="brand">
@@ -27,9 +88,15 @@
         </div>
       </div>
 
-      <div class="connection-pill" id="connectionPill" data-state="connecting">
-        <span class="pulse-dot" aria-hidden="true"></span>
-        <span id="connectionText">กำลังเชื่อมต่อ Firebase...</span>
+      <div class="header-actions">
+        <div class="connection-pill" id="connectionPill" data-state="connecting">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="connectionText">กำลังเชื่อมต่อ Firebase...</span>
+        </div>
+        <button type="button" id="signOutBtn" class="signout-btn" title="ออกจากระบบ">
+          <span id="userEmailLabel" class="user-email-label"></span>
+          <span>ออกจากระบบ</span>
+        </button>
       </div>
     </header>
 
